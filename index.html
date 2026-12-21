@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#05080f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Jarvis</title>
+<style>
+:root{
+  --bg:#05080f; --panel:#0c1322; --line:#1a2740; --text:#e6f1ff; --dim:#7f93b3;
+  --accent:#27d3ff; --accent2:#0a8fb8; --me:#12304d; --danger:#ff5d6c; --ok:#3ddc97;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--text);
+  font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#app{display:flex;flex-direction:column;height:100dvh;max-width:860px;margin:0 auto;
+  padding-top:env(safe-area-inset-top)}
+header{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:1px solid var(--line)}
+.logo{width:34px;height:34px;border-radius:50%;border:2px solid var(--accent);
+  box-shadow:0 0 12px var(--accent),inset 0 0 8px var(--accent2);position:relative;flex:none}
+.logo::after{content:"";position:absolute;inset:8px;border-radius:50%;background:var(--accent);opacity:.8}
+.logo.listening{animation:pulse 1s infinite}
+.logo.thinking{animation:spin 1.2s linear infinite;border-top-color:transparent}
+.logo.speaking{animation:pulse .5s infinite}
+@keyframes pulse{50%{transform:scale(1.15);box-shadow:0 0 22px var(--accent)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+h1{font-size:18px;margin:0;letter-spacing:.2em;font-weight:600}
+#status{font-size:12px;color:var(--dim)}
+.sp{flex:1}
+button{font:inherit;color:inherit;cursor:pointer}
+.ibtn{background:none;border:1px solid var(--line);border-radius:10px;padding:6px 10px;color:var(--dim)}
+.ibtn:hover{color:var(--text);border-color:var(--accent2)}
+.ibtn.on{color:var(--accent);border-color:var(--accent)}
+#log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px;scroll-behavior:smooth}
+.msg{max-width:88%;padding:10px 14px;border-radius:14px;word-wrap:break-word;white-space:pre-wrap}
+.msg.me{align-self:flex-end;background:var(--me);border-bottom-right-radius:4px}
+.msg.ai{align-self:flex-start;background:var(--panel);border:1px solid var(--line);border-bottom-left-radius:4px}
+.msg.err{align-self:center;color:var(--danger);background:none;border:1px dashed var(--danger);font-size:14px}
+.msg .tag{display:block;font-size:11px;color:var(--dim);margin-bottom:2px}
+.msg pre{background:#030610;border:1px solid var(--line);border-radius:8px;padding:8px;overflow-x:auto;margin:6px 0;white-space:pre}
+.msg code{font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.empty{margin:auto;text-align:center;color:var(--dim);max-width:420px}
+.empty b{color:var(--text)}
+footer{padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);
+  display:flex;gap:8px;align-items:flex-end}
+textarea{flex:1;resize:none;max-height:140px;background:var(--panel);color:var(--text);
+  border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;outline:none}
+textarea:focus{border-color:var(--accent2)}
+.round{width:46px;height:46px;border-radius:50%;border:1px solid var(--accent2);background:var(--panel);
+  color:var(--accent);font-size:20px;flex:none;display:grid;place-items:center}
+.round.rec{background:var(--danger);border-color:var(--danger);color:#fff;animation:pulse 1s infinite}
+.round.send{background:var(--accent);color:#04121a;border-color:var(--accent)}
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:16px;
+  max-width:460px;width:92vw;padding:20px}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog h2{margin:0 0 12px;font-size:18px}
+label{display:block;font-size:13px;color:var(--dim);margin:12px 0 4px}
+input[type=text],input[type=password]{width:100%;background:var(--bg);color:var(--text);
+  border:1px solid var(--line);border-radius:10px;padding:10px;font:inherit}
+.row{display:flex;gap:8px;margin-top:16px;justify-content:flex-end}
+.row button{padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:none}
+.row .primary{background:var(--accent);color:#04121a;border-color:var(--accent);font-weight:600}
+.hint{font-size:12px;color:var(--dim);margin-top:6px}
+a{color:var(--accent)}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="logo" id="logo"></div>
+    <div><h1>JARVIS</h1><div id="status">Sẵn sàng</div></div>
+    <div class="sp"></div>
+    <button class="ibtn" id="btnConv" title="Đàm thoại liên tục: tự nghe lại sau khi trả lời">🔁 Liên tục</button>
+    <button class="ibtn on" id="btnVoice" title="Bật/tắt giọng đọc">🔊</button>
+    <button class="ibtn" id="btnClear" title="Xoá cuộc trò chuyện">🗑</button>
+    <button class="ibtn" id="btnSet" title="Cài đặt">⚙️</button>
+  </header>
+  <div id="log"></div>
+  <footer>
+    <textarea id="input" rows="1" placeholder="Nhắn cho Jarvis… / Message Jarvis…"></textarea>
+    <button class="round send" id="btnSend" title="Gửi" style="display:none">➤</button>
+    <button class="round" id="btnMic" title="Nói chuyện (tự nhận diện Việt / Anh)">🎤</button>
+  </footer>
+</div>
+
+<dialog id="dlg">
+  <h2>Cài đặt</h2>
+  <label>Khoá Gemini API (miễn phí)</label>
+  <input type="password" id="fKey" placeholder="AIza..." autocomplete="off">
+  <div class="hint">Lấy miễn phí tại <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">aistudio.google.com/app/apikey</a>. Khoá chỉ lưu trong trình duyệt của thiết bị này.</div>
+  <label>Mô hình</label>
+  <input type="text" id="fModel" placeholder="gemini-2.5-flash">
+  <div class="hint">Nếu mô hình bị lỗi 404, Jarvis sẽ tự tìm mô hình Flash khác còn hoạt động.</div>
+  <label>Cách xưng hô với bạn</label>
+  <input type="text" id="fCall" placeholder="ngài">
+  <div class="row">
+    <button id="dClose">Đóng</button>
+    <button class="primary" id="dSave">Lưu</button>
+  </div>
+</dialog>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const LS = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v===null? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+};
+
+/* ---------- state ---------- */
+let cfg = Object.assign({ key:"", model:"gemini-2.5-flash", call:"ngài", voice:true, conv:false }, LS.get("cfg", {}));
+let history = LS.get("history", []);     // [{role:'user'|'model', text}]
+let busy = false;
+
+const log = $("log"), logo = $("logo"), statusEl = $("status");
+function setState(cls, text){ logo.className = "logo " + (cls||""); statusEl.textContent = text; }
+function saveCfg(){ LS.set("cfg", cfg); }
+function saveHist(){ LS.set("history", history.slice(-60)); }
+
+/* ---------- rendering ---------- */
+function esc(s){ return s.replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])); }
+function md(s){
+  const parts = s.split(/```/);
+  return parts.map((p,i) => {
+    if(i % 2){ return "<pre><code>" + esc(p.replace(/^[\w+-]*\n/, "")) + "</code></pre>"; }
+    return esc(p).replace(/`([^`\n]+)`/g, "<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>");
+  }).join("");
+}
+function addMsg(kind, text, tag){
+  const empty = log.querySelector(".empty"); if(empty) empty.remove();
+  const d = document.createElement("div");
+  d.className = "msg " + kind;
+  d.innerHTML = (tag ? '<span class="tag">'+esc(tag)+'</span>' : "") + (kind === "ai" ? md(text) : esc(text));
+  log.appendChild(d);
+  log.scrollTop = log.scrollHeight;
+  return d;
+}
+function renderAll(){
+  log.innerHTML = "";
+  if(!history.length){
+    log.innerHTML = '<div class="empty"><p><b>Xin chào, '+esc(cfg.call)+'.</b><br>Bấm 🎤 và nói tiếng Việt hoặc tiếng Anh — Jarvis tự nhận ra ngôn ngữ.<br>Hello! Tap 🎤 and speak Vietnamese or English.</p>'+
+      (cfg.key ? "" : '<p>Việc đầu tiên: bấm ⚙️ và dán khoá Gemini API.</p>') + '</div>';
+    return;
+  }
+  history.forEach(m => addMsg(m.role === "user" ? "me" : "ai", m.text));
+}
+
+/* ---------- Gemini ---------- */
+function sysPrompt(){
+  return "Bạn là Jarvis, trợ lý AI cá nhân song ngữ Việt–Anh, riêng cho một người dùng duy nhất. " +
+    "Gọi người dùng là \"" + cfg.call + "\" khi nói tiếng Việt, và \"sir\" khi nói tiếng Anh. " +
+    "Luôn trả lời bằng đúng ngôn ngữ người dùng vừa dùng (Việt hoặc Anh). " +
+    "Phong cách: lịch sự, gọn, thông minh, thỉnh thoảng hóm hỏi nhẹ như J.A.R.V.I.S. Trả lời ngắn khi người dùng nói chuyện bằng giọng nói. " +
+    "Nếu không chắc một thông tin thì nói thẳng là không chắc, không bịa. " +
+    "Luôn trả về JSON gồm: heard (nguyên văn điều người dùng nói hoặc viết, chép lại chính xác), reply (câu trả lời), lang (\"vi\" hoặc \"en\" — ngôn ngữ của reply). " +
+    "Trong reply có thể dùng **đậm** và khối code ```; không dùng bảng hay tiêu đề.";
+}
+const schema = { type:"OBJECT", properties:{ heard:{type:"STRING"}, reply:{type:"STRING"}, lang:{type:"STRING"} }, required:["heard","reply","lang"] };
+
+async function callGemini(contents){
+  let model = cfg.model || "gemini-2.5-flash";
+  for(let attempt = 0; attempt < 2; attempt++){
+    const url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent";
+    const r = await fetch(url, {
+      method:"POST",
+      headers:{ "Content-Type":"application/json", "x-goog-api-key": cfg.key },
+      body: JSON.stringify({
+        systemInstruction:{ parts:[{ text: sysPrompt() }] },
+        contents,
+        generationConfig:{ responseMimeType:"application/json", responseSchema: schema, temperature:0.7 }
+      })
+    });
+    if(r.status === 404 && attempt === 0){
+      const alt = await findModel();
+      if(alt){ model = alt; cfg.model = alt; saveCfg(); continue; }
+    }
+    if(!r.ok){
+      let msg = r.status + "";
+      try{ const j = await r.json(); msg += " — " + (j.error && j.error.message || ""); }catch(e){}
+      if(r.status === 429) msg += " (hết lượt miễn phí tạm thời, đợi một lát rồi thử lại)";
+      if(r.status === 400 || r.status === 403) msg += " (kiểm tra khoá API trong ⚙️)";
+      throw new Error(msg);
+    }
+    const j = await r.json();
+    const c = j.candidates && j.candidates[0];
+    const txt = c && c.content && c.content.parts && c.content.parts.map(p => p.text || "").join("");
+    if(!txt) throw new Error("Phản hồi trống" + (c && c.finishReason ? " ("+c.finishReason+")" : ""));
+    try{ return JSON.parse(txt); }catch(e){ return { heard:"", reply:txt, lang: guessLang(txt) }; }
+  }
+}
+async function findModel(){
+  try{
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers:{ "x-goog-api-key": cfg.key } });
+    const j = await r.json();
+    const ok = (j.models||[]).filter(m => (m.supportedGenerationMethods||[]).includes("generateContent") && /flash/i.test(m.name) && !/(lite|image|tts|live|thinking|preview|exp|audio)/i.test(m.name));
+    ok.sort((a,b) => b.name.localeCompare(a.name, undefined, {numeric:true}));
+    return ok.length ? ok[0].name.replace(/^models\//, "") : null;
+  }catch(e){ return null; }
+}
+function guessLang(t){ return /[ăâđêôơưáàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]/i.test(t) ? "vi" : "en"; }
+
+/* ---------- sending ---------- */
+async function send(userParts, displayText){
+  if(busy) return;
+  if(!cfg.key){ addMsg("err", "Chưa có khoá API. Bấm ⚙️ để dán khoá Gemini (miễn phí)."); $("dlg").showModal(); return; }
+  busy = true; stopSpeak();
+  const wasEmpty = !history.length;
+  if(wasEmpty) log.innerHTML = "";
+  const meEl = displayText ? addMsg("me", displayText) : addMsg("me", "🎤 …");
+  setState("thinking", "Đang suy nghĩ…");
+  const contents = history.map(m => ({ role:m.role, parts:[{ text:m.text }] }));
+  contents.push({ role:"user", parts:userParts });
+  try{
+    const out = await callGemini(contents);
+    const heard = (out.heard || displayText || "").trim();
+    meEl.textContent = heard || "🎤";
+    history.push({ role:"user", text: heard || "(giọng nói)" });
+    history.push({ role:"model", text: out.reply });
+    saveHist();
+    addMsg("ai", out.reply);
+    await speak(out.reply, out.lang);
+    if(cfg.conv) { busy = false; startListening(); return; }
+  }catch(e){
+    meEl.remove();
+    addMsg("err", "Lỗi: " + e.message);
+  }
+  busy = false;
+  setState("", "Sẵn sàng");
+}
+
+/* ---------- speech out ---------- */
+let voices = [];
+function loadVoices(){ voices = speechSynthesis.getVoices(); }
+if("speechSynthesis" in window){ loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+function pickVoice(lang){
+  const pre = lang === "vi" ? "vi" : "en";
+  const list = voices.filter(v => v.lang.toLowerCase().startsWith(pre));
+  return list.find(v => /google|natural|online/i.test(v.name)) || list[0] || null;
+}
+function stopSpeak(){ if("speechSynthesis" in window) speechSynthesis.cancel(); }
+function speak(text, lang){
+  return new Promise(res => {
+    if(!cfg.voice || !("speechSynthesis" in window)) return res();
+    const clean = text.replace(/```[\s\S]*?```/g, " (đoạn code hiển thị trên màn hình) ").replace(/[*`#_>]/g, "").replace(/\s+/g, " ").trim();
+    if(!clean) return res();
+    lang = lang === "vi" || lang === "en" ? lang : guessLang(clean);
+    const u = new SpeechSynthesisUtterance(clean);
+    u.lang = lang === "vi" ? "vi-VN" : "en-US";
+    const v = pickVoice(lang); if(v) u.voice = v;
+    u.rate = 1.03;
+    u.onstart = () => setState("speaking", "Đang nói…");
+    u.onend = u.onerror = () => res();
+    speechSynthesis.speak(u);
+  });
+}
+
+/* ---------- voice in: record -> WAV -> Gemini (auto language detection) ---------- */
+let rec = null;
+async function startListening(){
+  if(busy || rec) return;
+  stopSpeak();
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ addMsg("err", "Trình duyệt không hỗ trợ micro (cần HTTPS)."); return; }
+  let stream;
+  try{ stream = await navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:true, noiseSuppression:true } }); }
+  catch(e){ addMsg("err", "Không mở được micro. Hãy cho phép quyền micro cho trang này."); return; }
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const src = ctx.createMediaStreamSource(stream);
+  const proc = ctx.createScriptProcessor(4096, 1, 1);
+  const chunks = []; let voiced = false, silentFor = 0, total = 0;
+  const t0 = performance.now();
+  proc.onaudioprocess = e => {
+    const d = e.inputBuffer.getChannelData(0);
+    chunks.push(new Float32Array(d)); total += d.length;
+    let s = 0; for(let i = 0; i < d.length; i++) s += d[i]*d[i];
+    const rms = Math.sqrt(s / d.length);
+    const dt = d.length / ctx.sampleRate;
+    if(rms > 0.02){ voiced = true; silentFor = 0; } else if(voiced){ silentFor += dt; }
+    const secs = (performance.now() - t0) / 1000;
+    if((voiced && silentFor > 1.4) || secs > 45 || (!voiced && secs > 8)) finish();
+  };
+  const mute = ctx.createGain(); mute.gain.value = 0;
+  src.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
+  rec = { stream, ctx, proc, src, chunks, get voiced(){ return voiced; }, rate: ctx.sampleRate, cancelled:false };
+  $("btnMic").classList.add("rec"); $("btnMic").textContent = "⏹";
+  setState("listening", "Đang nghe… (nói Việt hoặc Anh)");
+
+  async function finish(){
+    if(!rec) return; const r = rec; rec = null;
+    proc.onaudioprocess = null;
+    try{ src.disconnect(); proc.disconnect(); }catch(e){}
+    r.stream.getTracks().forEach(t => t.stop());
+    r.ctx.close();
+    $("btnMic").classList.remove("rec"); $("btnMic").textContent = "🎤";
+    if(r.cancelled || !voiced){ setState("", "Sẵn sàng"); if(!r.cancelled) addMsg("err", "Không nghe thấy gì. Thử lại nhé."); cfg.conv = cfg.conv && r.cancelled ? false : cfg.conv; syncConv(); return; }
+    const wav = toWav(chunks, total, r.rate, 16000);
+    send([{ inlineData:{ mimeType:"audio/wav", data: wav } }, { text:"(Người dùng vừa nói đoạn âm thanh trên. Tự nhận diện ngôn ngữ và trả lời.)" }], "");
+  }
+  rec.finish = finish;
+}
+function stopListening(cancel){ if(rec){ rec.cancelled = !!cancel; rec.finish(); } }
+
+function toWav(chunks, total, inRate, outRate){
+  const all = new Float32Array(total); let o = 0;
+  for(const c of chunks){ all.set(c, o); o += c.length; }
+  const ratio = inRate / outRate, n = Math.floor(all.length / ratio);
+  const pcm = new Int16Array(n);
+  for(let i = 0; i < n; i++){
+    const a = Math.floor(i * ratio), b = Math.min(all.length, Math.floor((i+1) * ratio));
+    let s = 0, k = 0; for(let j = a; j < b; j++){ s += all[j]; k++; }
+    const v = Math.max(-1, Math.min(1, k ? s / k : 0));
+    pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+  }
+  const buf = new ArrayBuffer(44 + pcm.length * 2), dv = new DataView(buf);
+  const w = (p, s) => { for(let i = 0; i < s.length; i++) dv.setUint8(p+i, s.charCodeAt(i)); };
+  w(0,"RIFF"); dv.setUint32(4, 36 + pcm.length*2, true); w(8,"WAVE"); w(12,"fmt ");
+  dv.setUint32(16,16,true); dv.setUint16(20,1,true); dv.setUint16(22,1,true);
+  dv.setUint32(24,outRate,true); dv.setUint32(28,outRate*2,true); dv.setUint16(32,2,true); dv.setUint16(34,16,true);
+  w(36,"data"); dv.setUint32(40, pcm.length*2, true);
+  new Int16Array(buf, 44).set(pcm);
+  let bin = ""; const u8 = new Uint8Array(buf);
+  for(let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/* ---------- UI wiring ---------- */
+const input = $("input");
+function syncSend(){
+  const has = input.value.trim().length > 0;
+  $("btnSend").style.display = has ? "grid" : "none";
+  $("btnMic").style.display = has ? "none" : "grid";
+  input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 140) + "px";
+}
+function syncConv(){ $("btnConv").classList.toggle("on", cfg.conv); saveCfg(); }
+function syncVoice(){ $("btnVoice").classList.toggle("on", cfg.voice); $("btnVoice").textContent = cfg.voice ? "🔊" : "🔇"; saveCfg(); }
+function doSendText(){
+  const t = input.value.trim(); if(!t) return;
+  input.value = ""; syncSend();
+  send([{ text:t }], t);
+}
+input.addEventListener("input", syncSend);
+input.addEventListener("keydown", e => { if(e.key === "Enter" && !e.shiftKey){ e.preventDefault(); doSendText(); } });
+$("btnSend").onclick = doSendText;
+$("btnMic").onclick = () => { if(rec) stopListening(false); else startListening(); };
+$("btnConv").onclick = () => { cfg.conv = !cfg.conv; syncConv(); if(cfg.conv && !busy && !rec) startListening(); if(!cfg.conv) stopListening(true); };
+$("btnVoice").onclick = () => { cfg.voice = !cfg.voice; if(!cfg.voice) stopSpeak(); syncVoice(); };
+$("btnClear").onclick = () => { if(confirm("Xoá toàn bộ cuộc trò chuyện?")){ history = []; saveHist(); stopSpeak(); renderAll(); } };
+$("btnSet").onclick = () => { $("fKey").value = cfg.key; $("fModel").value = cfg.model; $("fCall").value = cfg.call; $("dlg").showModal(); };
+$("dClose").onclick = () => $("dlg").close();
+$("dSave").onclick = () => {
+  cfg.key = $("fKey").value.trim(); cfg.model = $("fModel").value.trim() || "gemini-2.5-flash"; cfg.call = $("fCall").value.trim() || "ngài";
+  saveCfg(); $("dlg").close(); if(!history.length) renderAll();
+};
+
+renderAll(); syncConv(); syncVoice(); syncSend();
+if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
