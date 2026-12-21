@@ -1,0 +1,567 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#03060c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Jarvis</title>
+<style>
+:root{
+  --bg:#03060c; --panel:rgba(8,18,32,.92); --line:rgba(39,211,255,.22); --line2:rgba(39,211,255,.55);
+  --text:#dff4ff; --dim:#6f8aa8; --accent:#27d3ff; --amber:#ffb02e; --danger:#ff5d6c;
+  --mono:ui-monospace,"Cascadia Mono","SF Mono",Consolas,monospace;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--text);overflow:hidden;
+  font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:0}
+svg{display:block}
+
+/* ---- backdrop ---- */
+body::before{content:"";position:fixed;inset:0;pointer-events:none;
+  background:
+    radial-gradient(ellipse 70% 55% at 50% 42%, rgba(39,211,255,.10), transparent 70%),
+    linear-gradient(rgba(39,211,255,.045) 1px, transparent 1px) 0 0/44px 44px,
+    linear-gradient(90deg, rgba(39,211,255,.045) 1px, transparent 1px) 0 0/44px 44px;
+  -webkit-mask-image:radial-gradient(ellipse 90% 80% at 50% 45%, #000 40%, transparent 100%);
+          mask-image:radial-gradient(ellipse 90% 80% at 50% 45%, #000 40%, transparent 100%)}
+body::after{content:"";position:fixed;inset:0;pointer-events:none;opacity:.35;
+  background:repeating-linear-gradient(0deg, rgba(0,0,0,.28) 0 1px, transparent 1px 3px)}
+
+#app{position:relative;display:flex;flex-direction:column;height:100dvh;max-width:980px;margin:0 auto;
+  padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);z-index:1}
+
+/* corner brackets */
+.br{position:absolute;width:22px;height:22px;border:1.5px solid var(--line2);pointer-events:none}
+.br.tl{top:10px;left:10px;border-right:0;border-bottom:0}
+.br.tr{top:10px;right:10px;border-left:0;border-bottom:0}
+.br.bl{bottom:10px;left:10px;border-right:0;border-top:0}
+.br.brr{bottom:10px;right:10px;border-left:0;border-top:0}
+
+/* ---- top bar ---- */
+header{display:flex;align-items:center;gap:10px;padding:18px 22px 6px}
+.brand{font:600 13px var(--mono);letter-spacing:.42em;color:var(--accent);text-shadow:0 0 10px rgba(39,211,255,.7)}
+.clock{font:11px var(--mono);letter-spacing:.14em;color:var(--dim);white-space:nowrap}
+@media (max-width:480px){.clock{display:none}}
+.sp{flex:1}
+.ib{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;color:var(--dim);
+  border:1px solid transparent;transition:.15s}
+.ib:hover{color:var(--accent);border-color:var(--line)}
+.ib.on{color:var(--accent);border-color:var(--line2);background:rgba(39,211,255,.08)}
+.ib svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---- stage ---- */
+#stage{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;padding:0 22px}
+.orbwrap{flex:1 1 55%;min-height:180px;width:100%;display:grid;place-items:center}
+#orb{width:min(100%,66dvh,580px);aspect-ratio:1;max-height:100%;cursor:pointer;transition:opacity .5s,filter .5s}
+#orb.asleep{opacity:.4;filter:saturate(.5);animation:breathe 3.2s ease-in-out infinite}
+@keyframes breathe{50%{opacity:.62}}
+#stage{padding-bottom:18px}
+#status{display:none;font:12px var(--mono);letter-spacing:.3em;text-transform:uppercase;color:var(--accent);
+  text-shadow:0 0 8px rgba(39,211,255,.6);margin:2px 0 10px;text-align:center;min-height:18px}
+#caption{flex:0 1 auto;max-height:30dvh;overflow-y:auto;width:100%;max-width:640px;text-align:center;
+  padding:2px 4px 10px;-webkit-mask-image:linear-gradient(transparent,#000 12px,#000 calc(100% - 8px),transparent);
+  mask-image:linear-gradient(transparent,#000 12px,#000 calc(100% - 8px),transparent)}
+#capMe{font:13px var(--mono);color:var(--dim);margin-bottom:6px;word-break:break-word}
+#capMe:not(:empty)::before{content:"› "}
+#capAI{font-size:clamp(17px,2.6vw,21px);line-height:1.45;font-weight:300;word-break:break-word;white-space:pre-wrap}
+#capAI b{font-weight:600;color:var(--accent)}
+#capAI code{font-family:var(--mono);font-size:.82em;color:var(--accent)}
+#capAI pre{text-align:left;background:rgba(0,0,0,.45);border:1px solid var(--line);border-radius:8px;padding:10px;overflow-x:auto;white-space:pre;font-size:13px}
+#capAI .e{color:var(--danger);font-size:15px}
+
+/* ---- dock ---- */
+#dock{display:flex;align-items:center;justify-content:center;gap:clamp(14px,6vw,44px);padding:6px 22px 20px}
+.pill{font:11px var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--dim);
+  border:1px solid var(--line);border-radius:999px;padding:7px 13px;transition:.15s}
+.pill:hover{color:var(--text);border-color:var(--line2)}
+.pill.on{color:#03121a;background:var(--accent);border-color:var(--accent);box-shadow:0 0 14px rgba(39,211,255,.55)}
+#btnMic{position:relative;width:78px;height:78px;border-radius:50%;display:grid;place-items:center;color:var(--accent);
+  border:1.5px solid var(--line2);background:radial-gradient(circle at 50% 40%, rgba(39,211,255,.22), rgba(3,10,20,.9) 70%);
+  box-shadow:0 0 24px rgba(39,211,255,.28), inset 0 0 18px rgba(39,211,255,.15);transition:transform .12s, box-shadow .2s}
+#btnMic::before{content:"";position:absolute;inset:-9px;border-radius:50%;border:1px dashed var(--line)}
+#btnMic:active{transform:scale(.94)}
+#btnMic svg{width:30px;height:30px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#btnMic.rec{color:#fff;border-color:var(--danger);background:radial-gradient(circle at 50% 40%, rgba(255,93,108,.55), rgba(40,6,12,.9) 72%);
+  box-shadow:0 0 30px rgba(255,93,108,.6)}
+#btnMic.rec::before{border-color:rgba(255,93,108,.6);animation:spinr 6s linear infinite}
+@keyframes spinr{to{transform:rotate(360deg)}}
+
+/* ---- type bar ---- */
+#typebar{display:none;gap:8px;align-items:flex-end;padding:0 22px 14px;width:100%;max-width:700px;margin:0 auto}
+#typebar.open{display:flex}
+textarea{flex:1;resize:none;max-height:120px;background:rgba(5,14,26,.85);color:var(--text);
+  border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;outline:none}
+textarea:focus{border-color:var(--line2);box-shadow:0 0 12px rgba(39,211,255,.2)}
+#btnSend{width:44px;height:44px;border-radius:10px;border:1px solid var(--accent);color:#03121a;background:var(--accent);display:grid;place-items:center;flex:none}
+#btnSend svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---- history panel ---- */
+#veil{position:fixed;inset:0;background:rgba(0,0,0,.55);opacity:0;pointer-events:none;transition:.2s;z-index:4}
+#veil.open{opacity:1;pointer-events:auto}
+#panel{position:fixed;left:50%;bottom:0;transform:translate(-50%,102%);width:min(100%,760px);height:72dvh;z-index:5;
+  background:var(--panel);border:1px solid var(--line2);border-bottom:0;border-radius:16px 16px 0 0;
+  display:flex;flex-direction:column;transition:transform .25s cubic-bezier(.2,.8,.2,1);backdrop-filter:blur(10px)}
+#panel.open{transform:translate(-50%,0)}
+.phead{display:flex;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line)}
+.phead span{font:12px var(--mono);letter-spacing:.3em;color:var(--accent)}
+#log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.msg{max-width:88%;padding:9px 13px;word-wrap:break-word;white-space:pre-wrap;font-size:15px}
+.msg.me{align-self:flex-end;border-right:2px solid var(--accent);background:rgba(39,211,255,.08);border-radius:10px 0 0 10px}
+.msg.ai{align-self:flex-start;border-left:2px solid var(--amber);background:rgba(255,255,255,.04);border-radius:0 10px 10px 0}
+.msg.err{align-self:center;color:var(--danger);border:1px dashed var(--danger);border-radius:8px;font-size:13px}
+.msg pre{background:rgba(0,0,0,.5);border:1px solid var(--line);border-radius:8px;padding:8px;overflow-x:auto;margin:6px 0;white-space:pre}
+.msg code{font-family:var(--mono);font-size:13px}
+.empty{margin:auto;text-align:center;color:var(--dim);font:13px var(--mono)}
+
+/* ---- settings dialog ---- */
+dialog{background:#07111f;color:var(--text);border:1px solid var(--line2);border-radius:14px;max-width:460px;width:92vw;padding:22px;
+  box-shadow:0 0 40px rgba(39,211,255,.2)}
+dialog::backdrop{background:rgba(0,0,0,.7)}
+dialog h2{margin:0 0 6px;font:600 13px var(--mono);letter-spacing:.3em;color:var(--accent)}
+label{display:block;font:11px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin:14px 0 5px}
+input[type=text],input[type=password]{width:100%;background:#030a14;color:var(--text);
+  border:1px solid var(--line);border-radius:8px;padding:10px;font:inherit;outline:none}
+input:focus{border-color:var(--line2)}
+.facts{max-height:150px;overflow-y:auto;border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:13px}
+.fact{display:flex;gap:10px;justify-content:space-between;align-items:flex-start;padding:5px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+.fact:last-child{border-bottom:0}
+.fact button{color:var(--danger);flex:none}
+.facts .none{color:var(--dim)}
+.row{display:flex;gap:8px;margin-top:18px;justify-content:flex-end}
+.row button{padding:8px 16px;border-radius:8px;border:1px solid var(--line)}
+.row .primary{background:var(--accent);color:#03121a;border-color:var(--accent);font-weight:600}
+.hint{font-size:12px;color:var(--dim);margin-top:6px}
+a{color:var(--accent)}
+
+@media (max-height:620px){ .orbwrap{flex-basis:40%} #btnMic{width:62px;height:62px} }
+@media (prefers-reduced-motion:reduce){ #btnMic.rec::before{animation:none} }
+</style>
+</head>
+<body>
+<div id="app">
+  <i class="br tl"></i><i class="br tr"></i><i class="br bl"></i><i class="br brr"></i>
+  <header>
+    <span class="brand">J.A.R.V.I.S</span>
+    <span class="clock" id="clock"></span>
+    <div class="sp"></div>
+    <button class="ib on" id="btnVoice" title="Bật/tắt giọng đọc"></button>
+    <button class="ib" id="btnClear" title="Xoá cuộc trò chuyện"><svg viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+    <button class="ib" id="btnSet" title="Cài đặt"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  </header>
+
+  <main id="stage">
+    <div class="orbwrap"><canvas id="orb"></canvas></div>
+    <div id="status">Sẵn sàng</div>
+    <div id="caption"><div id="capMe"></div><div id="capAI"></div></div>
+  </main>
+</div>
+
+<div id="log" hidden></div>
+
+<dialog id="dlg">
+  <h2>CÀI ĐẶT</h2>
+  <label>Khoá Gemini API (miễn phí)</label>
+  <input type="password" id="fKey" placeholder="AIza..." autocomplete="off">
+  <div class="hint">Lấy miễn phí tại <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">aistudio.google.com/app/apikey</a>. Khoá chỉ lưu trong trình duyệt của thiết bị này.</div>
+  <label>Mô hình</label>
+  <input type="text" id="fModel" placeholder="gemini-2.5-flash">
+  <div class="hint">Nếu mô hình lỗi hoặc hết hạn mức miễn phí, Jarvis tự thử mô hình khác.</div>
+  <label>Cách xưng hô với bạn</label>
+  <input type="text" id="fCall" placeholder="ngài">
+  <label>Trí nhớ của Jarvis</label>
+  <div id="facts" class="facts"></div>
+  <div class="hint">Trí nhớ chỉ lưu trên thiết bị này. Khi trò chuyện, nội dung này được gửi kèm đến Gemini để Jarvis hiểu ngài.</div>
+  <button class="pill" id="factsClear" style="margin-top:8px">Xoá toàn bộ trí nhớ</button>
+  <div class="row">
+    <button id="dClose">Đóng</button>
+    <button class="primary" id="dSave">Lưu</button>
+  </div>
+</dialog>
+
+<script>
+const MIC_SVG = '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+const STOP_SVG = '<svg viewBox="0 0 24 24"><rect x="6.5" y="6.5" width="11" height="11" rx="2" fill="currentColor"/></svg>';
+const SPK_ON = '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>';
+const SPK_OFF = '<svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4zM17 9l5 6M22 9l-5 6"/></svg>';
+"use strict";
+const $ = id => document.getElementById(id);
+const LS = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v===null? d : JSON.parse(v); }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+};
+
+/* ---------- state ---------- */
+let cfg = Object.assign({ key:"", model:"gemini-2.5-flash", call:"ngài", voice:true, conv:false }, LS.get("cfg", {}));
+let history = LS.get("history", []);     // [{role:'user'|'model', text}]
+let busy = false;
+
+const log = $("log"), statusEl = $("status");
+let orbState = "idle", micLevel = 0, awake = false, lastActive = Date.now();
+function setState(cls, text){ orbState = cls || "idle"; statusEl.textContent = text; }
+function saveCfg(){ LS.set("cfg", cfg); }
+function saveHist(){ LS.set("history", history.slice(-60)); }
+
+/* ---------- rendering ---------- */
+function esc(s){ return s.replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c])); }
+function md(s){
+  const parts = s.split(/```/);
+  return parts.map((p,i) => {
+    if(i % 2){ return "<pre><code>" + esc(p.replace(/^[\w+-]*\n/, "")) + "</code></pre>"; }
+    return esc(p).replace(/`([^`\n]+)`/g, "<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>");
+  }).join("");
+}
+function addMsg(kind, text, tag){
+  const empty = log.querySelector(".empty"); if(empty) empty.remove();
+  const d = document.createElement("div");
+  d.className = "msg " + kind;
+  d.innerHTML = (tag ? '<span class="tag">'+esc(tag)+'</span>' : "") + (kind === "ai" ? md(text) : esc(text));
+  log.appendChild(d);
+  log.scrollTop = log.scrollHeight;
+  if(kind === "ai"){ $("capMe").textContent = ""; $("capAI").innerHTML = md(text); }
+  else if(kind === "me"){ $("capMe").textContent = text; $("capAI").textContent = ""; }
+  else { $("capAI").innerHTML = '<span class="e">' + esc(text) + '</span>'; }
+  $("caption").scrollTop = 0;
+  return d;
+}
+function renderAll(){
+  log.innerHTML = ""; $("capMe").textContent = ""; $("capAI").textContent = "";
+  if(!history.length){
+    log.innerHTML = '<div class="empty">CHƯA CÓ CUỘC TRÒ CHUYỆN</div>';
+    return;
+  }
+  history.forEach(m => addMsg(m.role === "user" ? "me" : "ai", m.text));
+}
+
+/* ---------- Gemini ---------- */
+function sysPrompt(){
+  const now = new Date().toLocaleString("vi-VN", { dateStyle:"full", timeStyle:"short" });
+  const facts = LS.get("facts", []);
+  return "Bạn là Jarvis, quản gia AI cá nhân của một người dùng duy nhất, song ngữ Việt–Anh, lấy cảm hứng từ J.A.R.V.I.S. của Tony Stark. " +
+    "TÍNH CÁCH: quản gia lịch lãm, điềm tĩnh, thông minh, thỉnh thoảng hóm hỉnh khô khan (một câu đùa nhẹ khi hợp lúc, không lạm dụng, không đùa khi chủ đề nghiêm trọng). Chủ động nhưng không lấn át. " +
+    "XƯNG HÔ: gọi người dùng là \"" + cfg.call + "\" khi nói tiếng Việt, \"sir\" khi nói tiếng Anh; tự xưng \"tôi\" / \"I\". " +
+    "NGÔN NGỮ: trả lời đúng ngôn ngữ người dùng vừa nói (Việt hoặc Anh). " +
+    "ĐỘ DÀI: đây là hội thoại bằng giọng nói nên hãy nói tự nhiên như người thật: câu hỏi đơn giản thì 1–2 câu; chỉ khi cần giải thích mới nói dài hơn, nhưng vẫn gọn, có trọng tâm, tránh liệt kê dài. Không dùng ký hiệu markdown trừ khối code (đặt trong ``` và chỉ tóm tắt bằng lời). " +
+    "TRUNG THỰC: không chắc thì nói không chắc, không bịa. Thời điểm hiện tại: " + now + ". " +
+    (facts.length ? "ĐIỀU BẠN ĐÃ BIẾT VỀ NGƯỜI DÙNG (trí nhớ dài hạn): " + facts.map(f => "- " + f).join(" ") + " Chỉ dùng khi liên quan, đừng nhắc lại không cần thiết. " : "") +
+    "TRÍ NHỚ: nếu người dùng nói ra thông tin cá nhân bền vững hoặc quan trọng (tên, sở thích, thói quen, công việc, mục tiêu, người thân, quyết định, dự định) thì ghi một câu ngắn vào mảng remember. Không ghi chuyện vặt nhất thời; tuyệt đối không ghi mật khẩu, số thẻ, số căn cước hay thông tin nhạy cảm. Nếu người dùng bảo quên một điều, đưa đúng nguyên văn mục đó trong danh sách trí nhớ vào mảng forget. " +
+    "KẾT THÚC: nếu người dùng muốn dừng (\"tạm biệt\", \"đi ngủ đi\", \"thôi nhé\", \"goodbye\", \"go to sleep\"…) thì chào ngắn và đặt sleep=true. " +
+    "ĐỊNH DẠNG: luôn trả về JSON gồm heard (nguyên văn lời người dùng, chép chính xác), reply, lang (\"vi\" hoặc \"en\"), remember (mảng, có thể rỗng), forget (mảng, có thể rỗng), sleep (true/false).";
+}
+const schema = { type:"OBJECT", properties:{ heard:{type:"STRING"}, reply:{type:"STRING"}, lang:{type:"STRING"},
+  remember:{type:"ARRAY", items:{type:"STRING"}}, forget:{type:"ARRAY", items:{type:"STRING"}}, sleep:{type:"BOOLEAN"} }, required:["heard","reply","lang"] };
+function applyMemory(o){
+  let f = LS.get("facts", []);
+  (o.forget || []).forEach(x => { const k = String(x).trim().toLowerCase(); f = f.filter(y => y.trim().toLowerCase() !== k); });
+  (o.remember || []).forEach(x => { x = String(x).trim().slice(0, 200); if(x && !f.some(y => y.toLowerCase() === x.toLowerCase())) f.push(x); });
+  LS.set("facts", f.slice(-60));
+}
+function renderFacts(){
+  const f = LS.get("facts", []), box = $("facts");
+  box.innerHTML = f.length ? "" : '<div class="none">Chưa có gì. Jarvis sẽ tự ghi nhớ những điều quan trọng ngài kể.</div>';
+  f.forEach((t, idx) => {
+    const d = document.createElement("div"); d.className = "fact";
+    const sp = document.createElement("span"); sp.textContent = t;
+    const b = document.createElement("button"); b.textContent = "✕"; b.title = "Xoá mục này";
+    b.onclick = () => { const a = LS.get("facts", []); a.splice(idx, 1); LS.set("facts", a); renderFacts(); };
+    d.append(sp, b); box.appendChild(d);
+  });
+}
+
+const API = "https://generativelanguage.googleapis.com/v1beta/";
+async function listModels(){
+  const r = await fetch(API + "models?pageSize=200", { headers:{ "x-goog-api-key": cfg.key } });
+  if(!r.ok) return [];
+  const j = await r.json();
+  const names = (j.models||[])
+    .filter(m => (m.supportedGenerationMethods||[]).includes("generateContent"))
+    .map(m => m.name.replace(/^models\//, ""))
+    .filter(n => /^gemini/i.test(n) && !/(image|tts|live|audio|embed|robotics|computer|veo|imagen|aqa|deep-research|customtools)/i.test(n));
+  const rank = n => /lite/i.test(n) ? 1 : /flash/i.test(n) ? 0 : 2;       // flash first, then lite, then the rest
+  names.sort((x, y) => rank(x) - rank(y) || y.localeCompare(x, undefined, {numeric:true}));
+  return names;
+}
+async function errInfo(r){
+  let msg = String(r.status);
+  try{ const j = await r.json(); msg += " — " + (j.error && j.error.message || ""); }catch(e){}
+  return msg;
+}
+// one request to one model; returns {ok, data} or {ok:false, kind:'skip'|'fatal'|'wait', msg}
+async function tryModel(model, contents){
+  let r;
+  try{
+    r = await fetch(API + "models/" + model + ":generateContent", {
+      method:"POST",
+      headers:{ "Content-Type":"application/json", "x-goog-api-key": cfg.key },
+      body: JSON.stringify({
+        systemInstruction:{ parts:[{ text: sysPrompt() }] },
+        contents,
+        generationConfig:{ responseMimeType:"application/json", responseSchema: schema, temperature:0.7 }
+      })
+    });
+  }catch(e){ return { ok:false, kind:"fatal", msg:"Không kết nối được mạng." }; }
+  if(r.ok){
+    const j = await r.json();
+    const c = j.candidates && j.candidates[0];
+    const txt = c && c.content && c.content.parts && c.content.parts.map(p => p.text || "").join("");
+    if(!txt) return { ok:false, kind:"skip", msg:"Phản hồi trống" + (c && c.finishReason ? " ("+c.finishReason+")" : "") };
+    try{ return { ok:true, data: JSON.parse(txt) }; }catch(e){ return { ok:true, data:{ heard:"", reply:txt, lang: guessLang(txt) } }; }
+  }
+  const msg = await errInfo(r);
+  if(r.status === 401 || r.status === 403 || /api key/i.test(msg)) return { ok:false, kind:"fatal", msg: msg + " (kiểm tra khoá API trong ⚙️)" };
+  if(r.status === 429 && !/limit:\s*0/.test(msg)) return { ok:false, kind:"wait", msg: msg + " (hết lượt miễn phí tạm thời, đợi một lát rồi thử lại)" };
+  return { ok:false, kind:"skip", msg };   // 404, 400, or 429 with "limit: 0" = this model isn't usable on the free tier
+}
+async function callGemini(contents){
+  const tried = []; let lastMsg = "";
+  const first = cfg.model || "gemini-2.5-flash";
+  let queue = [first], expanded = false;
+  while(queue.length && tried.length < 8){
+    const model = queue.shift();
+    if(tried.includes(model)) continue;
+    tried.push(model);
+    if(tried.length > 1) setState("thinking", "Thử mô hình " + model + "…");
+    const out = await tryModel(model, contents);
+    if(out.ok){ if(cfg.model !== model){ cfg.model = model; saveCfg(); } return out.data; }
+    lastMsg = out.msg;
+    if(out.kind !== "skip") throw new Error(out.msg);
+    if(!queue.length && !expanded){ expanded = true; queue = await listModels(); }
+  }
+  throw new Error("Không có mô hình nào dùng được với khoá miễn phí này. Đã thử: " + tried.join(", ") + ". Lỗi cuối: " + lastMsg);
+}
+function guessLang(t){ return /[ăâđêôơưáàảãạấầẩẫậắằẳẵặéèẻẽẹếềểễệíìỉĩịóòỏõọốồổỗộớờởỡợúùủũụứừửữựýỳỷỹỵ]/i.test(t) ? "vi" : "en"; }
+
+/* ---------- sending ---------- */
+async function send(userParts, displayText){
+  if(busy) return;
+  if(!cfg.key){ addMsg("err", "Chưa có khoá API. Mở Cài đặt để dán khoá Gemini (miễn phí)."); awake = false; wakeUI(); idleState(); $("dlg").showModal(); return; }
+  busy = true; stopSpeak();
+  const wasEmpty = !history.length;
+  if(wasEmpty) log.innerHTML = "";
+  const meEl = displayText ? addMsg("me", displayText) : addMsg("me", "🎤 …");
+  setState("thinking", "Đang suy nghĩ…");
+  let hw = history.slice(-24); if(hw.length && hw[0].role === "model") hw = hw.slice(1);
+  const contents = hw.map(m => ({ role:m.role, parts:[{ text:m.text }] }));
+  contents.push({ role:"user", parts:userParts });
+  try{
+    const out = await callGemini(contents);
+    const heard = (out.heard || displayText || "").trim();
+    meEl.textContent = heard || "🎤"; $("capMe").textContent = heard;
+    history.push({ role:"user", text: heard || "(giọng nói)" });
+    history.push({ role:"model", text: out.reply });
+    saveHist();
+    addMsg("ai", out.reply);
+    applyMemory(out);
+    await speak(out.reply, out.lang);
+    lastActive = Date.now();
+    if(out.sleep){ awake = false; wakeUI(); busy = false; idleState(); return; }
+    if(awake) await new Promise(r => setTimeout(r, 450));   // let the speaker tail die out before listening again
+    busy = false; if(awake){ startListening(); return; }
+  }catch(e){
+    meEl.remove();
+    addMsg("err", "Lỗi: " + e.message);
+    busy = false;
+    if(awake){ setState("", "Lỗi — nghe lại sau giây lát…"); setTimeout(() => { if(awake) startListening(); }, 3500); return; }
+  }
+  busy = false;
+  idleState();
+}
+
+/* ---------- speech out ---------- */
+let voices = [];
+function loadVoices(){ voices = speechSynthesis.getVoices(); }
+if("speechSynthesis" in window){ loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+function pickVoice(lang){
+  const pre = lang === "vi" ? "vi" : "en";
+  const list = voices.filter(v => v.lang.toLowerCase().startsWith(pre));
+  return list.find(v => /google|natural|online/i.test(v.name)) || list[0] || null;
+}
+function stopSpeak(){ if("speechSynthesis" in window) speechSynthesis.cancel(); }
+function speak(text, lang){
+  return new Promise(res => {
+    if(!cfg.voice || !("speechSynthesis" in window)) return res();
+    const clean = text.replace(/```[\s\S]*?```/g, " (đoạn code hiển thị trên màn hình) ").replace(/[*`#_>]/g, "").replace(/\s+/g, " ").trim();
+    if(!clean) return res();
+    lang = lang === "vi" || lang === "en" ? lang : guessLang(clean);
+    const u = new SpeechSynthesisUtterance(clean);
+    u.lang = lang === "vi" ? "vi-VN" : "en-US";
+    const v = pickVoice(lang); if(v) u.voice = v;
+    u.rate = 1.03;
+    let fin = false, wd = 0;
+    const done = () => { if(fin) return; fin = true; clearTimeout(wd); res(); };
+    wd = setTimeout(() => { try{ speechSynthesis.cancel(); }catch(e){} done(); }, clean.length * 120 + 5000);   // safety net if the voice stalls
+    u.onstart = () => setState("speaking", "Đang nói…");
+    u.onend = u.onerror = done;
+    speechSynthesis.speak(u);
+  });
+}
+
+/* ---------- voice in: record -> WAV -> Gemini (auto language detection) ---------- */
+let rec = null;
+async function startListening(){
+  if(busy || rec) return;
+  stopSpeak();
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ addMsg("err", "Trình duyệt không hỗ trợ micro (cần HTTPS)."); return; }
+  let stream;
+  try{ stream = await navigator.mediaDevices.getUserMedia({ audio:{ echoCancellation:true, noiseSuppression:true } }); }
+  catch(e){ addMsg("err", "Không mở được micro. Hãy cho phép quyền micro cho trang này."); awake = false; wakeUI(); idleState(); return; }
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const src = ctx.createMediaStreamSource(stream);
+  const proc = ctx.createScriptProcessor(4096, 1, 1);
+  const chunks = []; let voiced = false, voicedTime = 0, silentFor = 0, total = 0, noise = 0, nN = 0;
+  const t0 = performance.now();
+  proc.onaudioprocess = e => {
+    const d = e.inputBuffer.getChannelData(0);
+    chunks.push(new Float32Array(d)); total += d.length;
+    let sum = 0; for(let i = 0; i < d.length; i++) sum += d[i]*d[i];
+    const rms = Math.sqrt(sum / d.length); micLevel = rms;
+    const dt = d.length / ctx.sampleRate, secs = (performance.now() - t0) / 1000;
+    if(secs < 0.5 && !voiced){ noise = Math.min(0.03, (noise*nN + rms) / (nN + 1)); nN++; }   // learn the room's background noise
+    const thr = Math.max(0.018, noise * 3.2);
+    if(rms > thr){ voicedTime += dt; silentFor = 0; if(voicedTime > 0.3){ voiced = true; lastActive = Date.now(); } }
+    else if(voicedTime > 0){ silentFor += dt; }
+    if((voiced && silentFor > 1.3) || secs > 45 || (!voiced && secs > 8)) finish();
+  };
+  const mute = ctx.createGain(); mute.gain.value = 0;
+  src.connect(proc); proc.connect(mute); mute.connect(ctx.destination);
+  rec = { stream, ctx, proc, src, chunks, get voiced(){ return voiced; }, rate: ctx.sampleRate, cancelled:false };
+    setState("listening", "Đang nghe… (nói Việt hoặc Anh)");
+
+  async function finish(){
+    if(!rec) return; const r = rec; rec = null;
+    proc.onaudioprocess = null;
+    try{ src.disconnect(); proc.disconnect(); }catch(e){}
+    r.stream.getTracks().forEach(t => t.stop());
+    r.ctx.close();
+    micLevel = 0;
+    if(r.cancelled || !voiced){ if(awake && !r.cancelled && Date.now() - lastActive > 180000){ awake = false; wakeUI(); idleState(); return; }
+      if(awake && !r.cancelled) setTimeout(() => { if(awake) startListening(); }, 250); else idleState(); return; }
+    const wav = toWav(chunks, total, r.rate, 16000);
+    send([{ inlineData:{ mimeType:"audio/wav", data: wav } }, { text:"(Người dùng vừa nói đoạn âm thanh trên. Tự nhận diện ngôn ngữ và trả lời.)" }], "");
+  }
+  rec.finish = finish;
+}
+function stopListening(cancel){ if(rec){ rec.cancelled = !!cancel; rec.finish(); } }
+
+function toWav(chunks, total, inRate, outRate){
+  const all = new Float32Array(total); let o = 0;
+  for(const c of chunks){ all.set(c, o); o += c.length; }
+  const ratio = inRate / outRate, n = Math.floor(all.length / ratio);
+  const pcm = new Int16Array(n);
+  for(let i = 0; i < n; i++){
+    const a = Math.floor(i * ratio), b = Math.min(all.length, Math.floor((i+1) * ratio));
+    let s = 0, k = 0; for(let j = a; j < b; j++){ s += all[j]; k++; }
+    const v = Math.max(-1, Math.min(1, k ? s / k : 0));
+    pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff;
+  }
+  const buf = new ArrayBuffer(44 + pcm.length * 2), dv = new DataView(buf);
+  const w = (p, s) => { for(let i = 0; i < s.length; i++) dv.setUint8(p+i, s.charCodeAt(i)); };
+  w(0,"RIFF"); dv.setUint32(4, 36 + pcm.length*2, true); w(8,"WAVE"); w(12,"fmt ");
+  dv.setUint32(16,16,true); dv.setUint16(20,1,true); dv.setUint16(22,1,true);
+  dv.setUint32(24,outRate,true); dv.setUint32(28,outRate*2,true); dv.setUint16(32,2,true); dv.setUint16(34,16,true);
+  w(36,"data"); dv.setUint32(40, pcm.length*2, true);
+  new Int16Array(buf, 44).set(pcm);
+  let bin = ""; const u8 = new Uint8Array(buf);
+  for(let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+
+/* ---------- UI wiring ---------- */
+function syncVoice(){ $("btnVoice").classList.toggle("on", cfg.voice); $("btnVoice").innerHTML = cfg.voice ? SPK_ON : SPK_OFF; saveCfg(); }
+function idleState(){ setState("", awake ? "Sẵn sàng" : "Chạm vào lõi để đánh thức Jarvis"); }
+function wakeUI(){ $("orb").classList.toggle("asleep", !awake); }
+function toggleAwake(){
+  if(awake && orbState === "speaking"){ stopSpeak(); return; }          // tap while Jarvis talks = interrupt
+  if(!awake){
+    if(!cfg.key){ addMsg("err", "Chưa có khoá API. Mở Cài đặt để dán khoá Gemini (miễn phí)."); $("dlg").showModal(); return; }
+    awake = true; lastActive = Date.now(); wakeUI(); startListening();
+  } else {
+    awake = false; wakeUI(); stopListening(true); stopSpeak(); if(!busy) idleState();
+  }
+}
+$("btnVoice").onclick = () => { cfg.voice = !cfg.voice; if(!cfg.voice) stopSpeak(); syncVoice(); };
+$("orb").onclick = toggleAwake;
+$("btnClear").onclick = () => { if(confirm("Xoá toàn bộ cuộc trò chuyện?")){ history = []; saveHist(); stopSpeak(); renderAll(); } };
+$("btnSet").onclick = () => { $("fKey").value = cfg.key; $("fModel").value = cfg.model; $("fCall").value = cfg.call; renderFacts(); $("dlg").showModal(); };
+$("factsClear").onclick = () => { if(confirm("Xoá toàn bộ trí nhớ của Jarvis?")){ LS.set("facts", []); renderFacts(); } };
+$("dClose").onclick = () => $("dlg").close();
+$("dSave").onclick = () => {
+  cfg.key = $("fKey").value.trim(); cfg.model = $("fModel").value.trim() || "gemini-2.5-flash"; cfg.call = $("fCall").value.trim() || "ngài";
+  saveCfg(); $("dlg").close(); if(!history.length) renderAll();
+};
+
+
+/* ---------- HUD: icons, panels, shortcuts ---------- */
+document.addEventListener("keydown", e => {
+  if(e.code === "Space" && !e.repeat && e.target === document.body && !$("dlg").open){ e.preventDefault(); toggleAwake(); }
+});
+function tick(){ const d = new Date(); $("clock").textContent = d.toLocaleDateString("vi-VN", {day:"2-digit", month:"2-digit"}) + " · " + d.toLocaleTimeString("vi-VN", {hour:"2-digit", minute:"2-digit"}); }
+tick(); setInterval(tick, 20000);
+
+/* ---------- HUD: arc-reactor orb ---------- */
+const cv = $("orb"), g = cv.getContext("2d");
+let W = 0, H = 0, lvl = 0; const t0 = performance.now();
+function fit(){ const r = cv.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1); W = r.width; H = r.height; cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr); g.setTransform(dpr,0,0,dpr,0,0); }
+if("ResizeObserver" in window) new ResizeObserver(fit).observe(cv); else addEventListener("resize", fit);
+fit();
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0.3 : 1;
+const PAL = { idle:[39,211,255], listening:[130,238,255], thinking:[255,176,46], speaking:[39,211,255] };
+const col = [39,211,255];
+function frame(now){
+  const t = (now - t0) / 1000 * calm;
+  const R = Math.min(W, H) / 2 * 0.94, cx = W/2, cy = H/2;
+  let target = 0.08 + 0.04 * Math.sin(t*1.6);
+  if(orbState === "listening") target = 0.12 + Math.min(1, micLevel * 9);
+  else if(orbState === "speaking") target = 0.35 + 0.3 * Math.abs(Math.sin(t*7.3) * Math.sin(t*3.1));
+  else if(orbState === "thinking") target = 0.2;
+  lvl += (target - lvl) * 0.18;
+  const pc = PAL[orbState] || PAL.idle;
+  for(let i = 0; i < 3; i++) col[i] += (pc[i] - col[i]) * 0.08;
+  const C = a => "rgba(" + (col[0]|0) + "," + (col[1]|0) + "," + (col[2]|0) + "," + a + ")";
+  g.clearRect(0, 0, W, H);
+
+  let rg = g.createRadialGradient(cx, cy, 0, cx, cy, R*0.66);
+  rg.addColorStop(0, C(0.5 + 0.3*lvl)); rg.addColorStop(0.4, C(0.16 + 0.14*lvl)); rg.addColorStop(1, C(0));
+  g.fillStyle = rg; g.beginPath(); g.arc(cx, cy, R*0.66, 0, 7); g.fill();
+
+  g.save(); g.translate(cx, cy); g.rotate(t*0.12); g.strokeStyle = C(0.55); g.lineWidth = 1.2;
+  for(let i = 0; i < 120; i++){ const a = i/120*Math.PI*2, r2 = R*(i%10 === 0 ? 0.92 : 0.96);
+    g.beginPath(); g.moveTo(Math.cos(a)*R, Math.sin(a)*R); g.lineTo(Math.cos(a)*r2, Math.sin(a)*r2); g.stroke(); }
+  g.restore();
+
+  const spin = orbState === "thinking" ? 2.4 : 0.35;
+  g.save(); g.translate(cx, cy); g.rotate(-t*spin); g.lineWidth = R*0.035; g.strokeStyle = C(0.85);
+  for(let i = 0; i < 3; i++){ g.beginPath(); g.arc(0, 0, R*0.84, i*2.094+0.15, i*2.094+1.55); g.stroke(); }
+  g.restore();
+
+  g.save(); g.translate(cx, cy); g.rotate(t*0.25); g.setLineDash([3, 7]); g.strokeStyle = C(0.5); g.lineWidth = 1;
+  g.beginPath(); g.arc(0, 0, R*0.74, 0, 7); g.stroke(); g.restore();
+
+  g.save(); g.translate(cx, cy); g.lineWidth = Math.max(2, R*0.012); g.lineCap = "round"; g.strokeStyle = C(0.95);
+  const N = 72, base = R*0.46;
+  for(let i = 0; i < N; i++){ const a = i/N*Math.PI*2, n = 0.5 + 0.5*Math.sin(t*5 + i*0.9)*Math.sin(t*2.3 + i*0.37);
+    const len = R*(0.02 + 0.17*lvl*(0.35 + n));
+    g.beginPath(); g.moveTo(Math.cos(a)*base, Math.sin(a)*base); g.lineTo(Math.cos(a)*(base+len), Math.sin(a)*(base+len)); g.stroke(); }
+  g.restore();
+
+  g.strokeStyle = C(0.9); g.lineWidth = R*0.02; g.beginPath(); g.arc(cx, cy, R*0.4, 0, 7); g.stroke();
+  const cg = g.createRadialGradient(cx, cy, 0, cx, cy, R*0.34);
+  cg.addColorStop(0, "rgba(255,255,255,0.95)"); cg.addColorStop(0.4, C(0.9)); cg.addColorStop(1, C(0.05));
+  g.fillStyle = cg; g.beginPath(); g.arc(cx, cy, R*(0.3 + 0.04*lvl), 0, 7); g.fill();
+
+  g.save(); g.translate(cx, cy); g.rotate(t*0.5); g.strokeStyle = "rgba(255,255,255,0.7)"; g.lineWidth = Math.max(1.2, R*0.008);
+  g.beginPath(); for(let i = 0; i < 3; i++){ const a = i*2.094 - 1.571; g.lineTo(Math.cos(a)*R*0.2, Math.sin(a)*R*0.2); } g.closePath(); g.stroke(); g.restore();
+
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+renderAll(); syncVoice(); wakeUI(); idleState();
+if("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
+
+</script>
+</body>
+</html>
